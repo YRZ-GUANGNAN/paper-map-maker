@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+out/
+*.png
+*.pdf
+*.svg
+*.pptx
+.DS_Store
+Thumbs.db

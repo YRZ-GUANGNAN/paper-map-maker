@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>学术论文地图离线工作台 · Academic Map Studio (纯本地不联网)</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --border: #d8dee6;
+    --text: #1f2937;
+    --muted: #64748b;
+    --accent: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --danger: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  aside {
+    width: 340px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  h1 { font-size: 16px; margin: 0 0 4px 0; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    color: #065f46;
+    background: #d1fae5;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .section {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #fcfdff;
+  }
+  .section h2 {
+    font-size: 13px;
+    margin: 0 0 8px 0;
+    color: #0f172a;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    margin: 6px 0;
+    gap: 8px;
+  }
+  input[type="text"], select, input[type="number"] {
+    width: 165px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  input[type="range"] { width: 130px; }
+  .dropzone {
+    border: 1.5px dashed #94a3b8;
+    border-radius: 6px;
+    padding: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    background: #f8fafc;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .dropzone.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  button:hover { opacity: 0.9; }
+  .layer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .layer-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #fff;
+    font-size: 12px;
+  }
+  .layer-item .ops button { padding: 2px 6px; font-size: 11px; margin-left: 3px; }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow: auto;
+    gap: 12px;
+  }
+  .canvas-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  #mapSvg {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    display: block;
+  }
+  .caption-preview {
+    max-width: 720px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #334155;
+    text-align: center;
+    padding: 6px 12px;
+    background: #f8fafc;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+  }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
+</style>
+</head>
+<body>
+
+<aside>
+  <div>
+    <h1>论文地图离线出图工作台</h1>
+    <span class="badge">纯本地运行 · 不联网 · 不上传数据</span>
+  </div>
+
+  <div class="section">
+    <h2>1. 导入底图与站点数据</h2>
+    <div id="dropzone" class="dropzone">
+      拖入 GeoJSON 底图 / 站点 CSV（支持多选）<br />
+      <span class="hint">或点击此处选择本地文件</span>
+      <input id="fileInput" type="file" multiple accept=".geojson,.json,.csv" style="display:none" />
+    </div>
+    <div class="btn-row" style="margin-top:8px">
+      <button id="btnLoadDemo">加载内置演示数据</button>
+      <button id="btnClearStations">清空站点</button>
+    </div>
+    <div class="hint" style="margin-top:6px">
+      CSV 列名支持：<code>lon, lat, value, name</code>（UTF-8 编码）。<br/>
+      正式投稿请导入自然资源部标准地图底图。
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>2. 版式与字体（半栏 / 通栏）</h2>
+    <label>期刊版式
+      <select id="layoutPreset">
+        <option value="full" selected>通栏 (16.5 cm × 10.5 cm)</option>
+        <option value="half">半栏 (8.0 cm × 6.4 cm)</option>
+      </select>
+    </label>
+    <label>字体族
+      <select id="fontFamily">
+        <option value="'Times New Roman', SimSun, serif" selected>Times New Roman + 宋体</option>
+        <option value="Arial, SimSun, sans-serif">Arial + 宋体</option>
+        <option value="SimSun, 'Times New Roman', serif">纯宋体优先</option>
+      </select>
+    </label>
+    <label>经纬网间距 (°)
+      <input id="gridStep" type="number" step="0.5" min="0.5" max="20" value="1.0" />
+    </label>
+    <label>显示经纬网
+      <input id="showGrid" type="checkbox" checked />
+    </label>
+  </div>
+
+  <div class="section">
+    <h2>3. 图层顺序（解决内层晕边遮挡）</h2>
+    <div class="hint" style="margin-bottom:6px">
+      提示：将「国界内层晕边」置于「陆地填充」下方会看不见；移至其上方即可清晰显示。
+    </div>
+    <ul id="layerList" class="layer-list"></ul>
+  </div>
+
+  <div class="section">
+    <h2>4. 国界双层晕边与站点气泡</h2>
+    <label>外层晕边宽 <input id="outerHaloW" type="range" min="0" max="14" value="7" /></label>
+    <label>内层晕边宽 <input id="innerHaloW" type="range" min="0" max="12" value="5" /></label>
+    <label>站点配色方案
+      <select id="colorScheme">
+        <option value="viridis">Viridis（蓝绿黄）</option>
+        <option value="rdylbu">RdYlBu（冷暖发散）</option>
+        <option value="warm">YlOrRd（暖色顺序）</option>
+      </select>
+    </label>
+    <label>最小气泡半径 <input id="rMin" type="range" min="2" max="10" value="4" /></label>
+    <label>最大气泡半径 <input id="rMax" type="range" min="6" max="22" value="12" /></label>
+  </div>
+
+  <div class="section">
+    <h2>5. 审图号与图注</h2>
+    <label>审图号 <input id="gsInput" type="text" value="GS(2024)0650" /></label>
+    <label>图题 <input id="titleInput" type="text" value="研究区地理位置与监测站点分级分布" /></label>
+  </div>
+
+  <div class="section">
+    <h2>6. 导出矢量与高清位图</h2>
+    <div class="btn-row">
+      <button class="primary" id="btnExportSvg">导出 SVG（AI 可改字）</button>
+      <button class="primary" id="btnExportPng">导出 300 DPI PNG</button>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <div class="canvas-card">
+    <svg id="mapSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="captionPreview" class="caption-preview"></div>
+  </div>
+</main>
+
+<script>
+const state = {
+  polygons: [],
+  stations: [],
+  layers: [
+    { id: "outerHalo", label: "国界外层晕边", visible: true },
+    { id: "landFill", label: "陆地/研究区填充", visible: true },
+    { id: "innerHalo", label: "国界内层晕边", visible: true },
+    { id: "grid", label: "经纬网", visible: true },
+    { id: "border", label: "国界/边界主线", visible: true },
+    { id: "stations", label: "站点分级气泡", visible: true }
+  ]
+};
+
+const PALETTES = {
+  viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],
+  rdylbu: ["#313695", "#74add1", "#ffffbf", "#f46d43", "#a50026"],
+  warm: ["#ffffb2", "#fecc5c", "#fd8d3c", "#f03b20", "#bd0026"]
+};
+
+function interpColor(palette, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * (palette.length - 1);
+  const idx = Math.floor(scaled);
+  const frac = scaled - idx;
+  const c1 = palette[idx];
+  const c2 = palette[Math.min(idx + 1, palette.length - 1)];
+  const parse = (h) => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+  const a = parse(c1), b = parse(c2);
+  const r = Math.round(a[0] + (b[0]-a[0])*frac);
+  const g = Math.round(a[1] + (b[1]-a[1])*frac);
+  const bl = Math.round(a[2] + (b[2]-a[2])*frac);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function loadDemoData() {
+  state.polygons = [[
+    [106.2, 29.0], [107.6, 28.8], [109.1, 29.2], [109.6, 30.3],
+    [109.2, 31.4], [107.8, 31.8], [106.4, 31.3], [105.8, 30.2], [106.2, 29.0]
+  ]];
+  state.stations = [
+    { name: "S01", lon: 106.5, lat: 30.1, value: 21.4 },
+    { name: "S02", lon: 107.2, lat: 29.5, value: 28.7 },
+    { name: "S03", lon: 107.8, lat: 30.4, value: 36.2 },
+    { name: "S04", lon: 108.4, lat: 31.0, value: 19.8 },
+    { name: "S05", lon: 108.9, lat: 29.8, value: 33.5 },
+    { name: "S06", lon: 107.1, lat: 31.1, value: 25.9 },
+    { name: "S07", lon: 108.1, lat: 29.4, value: 40.1 },
+    { name: "S08", lon: 106.8, lat: 30.8, value: 31.0 }
+  ];
+  render();
+}
+
+function parseGeoJSON(text) {
+  const gj = JSON.parse(text);
+  const polys = [];
+  const collect = (geom) => {
+    if (!geom) return;
+    if (geom.type === "Polygon") polys.push(geom.coordinates[0]);
+    else if (geom.type === "MultiPolygon") geom.coordinates.forEach(p => polys.push(p[0]));
+    else if (geom.type === "GeometryCollection") geom.geometries.forEach(collect);
+  };
+  if (gj.type === "FeatureCollection") gj.features.forEach(f => collect(f.geometry));
+  else if (gj.type === "Feature") collect(gj.geometry);
+  else collect(gj);
+  if (polys.length) state.polygons = polys;
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return;
+  const headers = lines[0].split(",").map(h => h.trim().toLowerCase());
+  const iLon = headers.findIndex(h => ["lon","lng","longitude","x"].includes(h));
+  const iLat = headers.findIndex(h => ["lat","latitude","y"].includes(h));
+  const iVal = headers.findIndex(h => ["value","val","v","z"].includes(h));
+  const iName = headers.findIndex(h => ["name","id","station","site"].includes(h));
+  if (iLon < 0 || iLat < 0) return alert("CSV 必须包含 lon 和 lat 列。");
+  const pts = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(",").map(c => c.trim());
+    const lon = parseFloat(cols[iLon]), lat = parseFloat(cols[iLat]);
+    const val = iVal >= 0 ? parseFloat(cols[iVal]) : 1;
+    if (!isNaN(lon) && !isNaN(lat)) {
+      pts.push({ lon, lat, value: isNaN(val) ? 1 : val, name: iName >= 0 ? cols[iName] : `P${i}` });
+    }
+  }
+  state.stations = pts;
+}
+
+function handleFiles(files) {
+  Array.from(files).forEach(file => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        if (file.name.toLowerCase().endsWith(".csv")) parseCSV(e.target.result);
+        else parseGeoJSON(e.target.result);
+        render();
+      } catch (err) {
+        alert(`解析文件 ${file.name} 失败：${err.message}`);
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  });
+}
+
+function renderLayerManager() {
+  const ul = document.getElementById("layerList");
+  ul.innerHTML = "";
+  // 顶部显示最上层
+  const reversed = [...state.layers].reverse();
+  reversed.forEach((layer) => {
+    const realIdx = state.layers.findIndex(l => l.id === layer.id);
+    const li = document.createElement("li");
+    li.className = "layer-item";
+    li.innerHTML = `
+      <span><input type="checkbox" ${layer.visible ? "checked" : ""} data-id="${layer.id}"/> ${layer.label}</span>
+      <span class="ops">
+        <button data-up="${realIdx}" title="上移一层">↑</button>
+        <button data-down="${realIdx}" title="下移一层">↓</button>
+      </span>`;
+    ul.appendChild(li);
+  });
+  ul.querySelectorAll("input[type=checkbox]").forEach(cb => {
+    cb.onchange = () => {
+      const l = state.layers.find(x => x.id === cb.dataset.id);
+      if (l) l.visible = cb.checked;
+      render();
+    };
+  });
+  ul.querySelectorAll("button[data-up]").forEach(btn => {
+    btn.onclick = () => {
+      const i = parseInt(btn.dataset.up, 10);
+      if (i < state.layers.length - 1) {
+        [state.layers[i], state.layers[i+1]] = [state.layers[i+1], state.layers[i]];
+        renderLayerManager(); render();
+      }
+    };
+  });
+  ul.querySelectorAll("button[data-down]").forEach(btn => {
+    btn.onclick = () => {
+      const i = parseInt(btn.dataset.down, 10);
+      if (i > 0) {
+        [state.layers[i], state.layers[i-1]] = [state.layers[i-1], state.layers[i]];
+        renderLayerManager(); render();
+      }
+    };
+  });
+}
+
+function computeBounds() {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  state.polygons.forEach(ring => ring.forEach(([x, y]) => {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }));
+  state.stations.forEach(s => {
+    if (s.lon < minX) minX = s.lon; if (s.lon > maxX) maxX = s.lon;
+    if (s.lat < minY) minY = s.lat; if (s.lat > maxY) maxY = s.lat;
+  });
+  if (!isFinite(minX)) return { minX: 105, maxX: 110, minY: 28, maxY: 32 };
+  const px = (maxX - minX) * 0.12 || 0.5;
+  const py = (maxY - minY) * 0.12 || 0.5;
+  return { minX: minX - px, maxX: maxX + px, minY: minY - py, maxY: maxY + py };
+}
+
+function render() {
+  const layout = document.getElementById("layoutPreset").value;
+  const W = layout === "full" ? 740 : 420;
+  const H = layout === "full" ? 470 : 336;
+  const pad = { l: 58, r: 28, t: 24, b: 44 };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+
+  const fontFam = document.getElementById("fontFamily").value;
+  const gridStep = parseFloat(document.getElementById("gridStep").value) || 1.0;
+  const showGrid = document.getElementById("showGrid").checked;
+  const outerW = parseFloat(document.getElementById("outerHaloW").value);
+  const innerW = parseFloat(document.getElementById("innerHaloW").value);
+  const palette = PALETTES[document.getElementById("colorScheme").value];
+  const rMin = parseFloat(document.getElementById("rMin").value);
+  const rMax = parseFloat(document.getElementById("rMax").value);
+  const gs = document.getElementById("gsInput").value.trim();
+  const title = document.getElementById("titleInput").value.trim();
+
+  const b = computeBounds();
+  const projX = (lon) => pad.l + ((lon - b.minX) / (b.maxX - b.minX)) * plotW;
+  const projY = (lat) => pad.t + plotH - ((lat - b.minY) / (b.maxY - b.minY)) * plotH;
+
+  const polyPathD = state.polygons.map(ring =>
+    "M " + ring.map(([x, y]) => `${projX(x).toFixed(2)},${projY(y).toFixed(2)}`).join(" L ") + " Z"
+  ).join(" ");
+
+  const svg = document.getElementById("mapSvg");
+  svg.setAttribute("width", W);
+  svg.setAttribute("height", H);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+  let parts = [];
+  parts.push(`<defs>
+    <clipPath id="plotClip"><rect x="${pad.l}" y="${pad.t}" width="${plotW}" height="${plotH}"/></clipPath>
+    <clipPath id="landClip"><path d="${polyPathD}"/></clipPath>
+  </defs>`);
+  parts.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
+  parts.push(`<rect x="${pad.l}" y="${pad.t}" width="${plotW}" height="${plotH}" fill="#eef5fb"/>`);
+
+  const vals = state.stations.map(s => s.value);
+  const vMin = vals.length ? Math.min(...vals) : 0;
+  const vMax = vals.length ? Math.max(...vals) : 1;
+  const vSpan = Math.max(vMax - vMin, 1e-6);
+
+  parts.push(`<g clip-path="url(#plotClip)">`);
+  state.layers.forEach(layer => {
+    if (!layer.visible) return;
+    if (layer.id === "outerHalo" && polyPathD && outerW > 0) {
+      parts.push(`<path d="${polyPathD}" fill="none" stroke="#9ec0de" stroke-width="${outerW * 2}" stroke-linejoin="round" opacity="0.45"/>`);
+    } else if (layer.id === "landFill" && polyPathD) {
+      parts.push(`<path d="${polyPathD}" fill="#f6f5ee" stroke="none"/>`);
+    } else if (layer.id === "innerHalo" && polyPathD && innerW > 0) {
+      parts.push(`<path d="${polyPathD}" fill="none" stroke="#6c9cc4" stroke-width="${innerW * 2}" stroke-linejoin="round" opacity="0.42" clip-path="url(#landClip)"/>`);
+    } else if (layer.id === "grid" && showGrid) {
+      for (let x = Math.ceil(b.minX / gridStep) * gridStep; x <= b.maxX; x += gridStep) {
+        const px = projX(x).toFixed(2);
+        parts.push(`<line x1="${px}" y1="${pad.t}" x2="${px}" y2="${pad.t + plotH}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="3,3" opacity="0.55"/>`);
+      }
+      for (let y = Math.ceil(b.minY / gridStep) * gridStep; y <= b.maxY; y += gridStep) {
+        const py = projY(y).toFixed(2);
+        parts.push(`<line x1="${pad.l}" y1="${py}" x2="${pad.l + plotW}" y2="${py}" stroke="#94a3b8" stroke-width="0.6" stroke-dasharray="3,3" opacity="0.55"/>`);
+      }
+    } else if (layer.id === "border" && polyPathD) {
+      parts.push(`<path d="${polyPathD}" fill="none" stroke="#2c3845" stroke-width="1.35" stroke-linejoin="round"/>`);
+    } else if (layer.id === "stations") {
+      state.stations.forEach(s => {
+        const t = (s.value - vMin) / vSpan;
+        const r = rMin + t * (rMax - rMin);
+        const cx = projX(s.lon).toFixed(2), cy = projY(s.lat).toFixed(2);
+        const col = interpColor(palette, t);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="${col}" stroke="#ffffff" stroke-width="1.2" opacity="0.93"/>`);
+        parts.push(`<text x="${(parseFloat(cx)+r+3).toFixed(1)}" y="${(parseFloat(cy)+3).toFixed(1)}" font-family="${fontFam}" font-size="11" fill="#1e293b">${s.name}</text>`);
+      });
+    }
+  });
+  parts.push(`</g>`);
+
+  // 外框与经纬度刻度
+  parts.push(`<rect x="${pad.l}" y="${pad.t}" width="${plotW}" height="${plotH}" fill="none" stroke="#1e293b" stroke-width="1.1"/>`);
+  for (let x = Math.ceil(b.minX / gridStep) * gridStep; x <= b.maxX; x += gridStep) {
+    const px = projX(x).toFixed(2);
+    parts.push(`<line x1="${px}" y1="${pad.t + plotH}" x2="${px}" y2="${pad.t + plotH + 4}" stroke="#1e293b" stroke-width="0.9"/>`);
+    parts.push(`<text x="${px}" y="${pad.t + plotH + 17}" text-anchor="middle" font-family="${fontFam}" font-size="11" fill="#1e293b">${x.toFixed(1)}°E</text>`);
+  }
+  for (let y = Math.ceil(b.minY / gridStep) * gridStep; y <= b.maxY; y += gridStep) {
+    const py = projY(y).toFixed(2);
+    parts.push(`<line x1="${pad.l - 4}" y1="${py}" x2="${pad.l}" y2="${py}" stroke="#1e293b" stroke-width="0.9"/>`);
+    parts.push(`<text x="${pad.l - 8}" y="${(parseFloat(py) + 4).toFixed(1)}" text-anchor="end" font-family="${fontFam}" font-size="11" fill="#1e293b">${y.toFixed(1)}°N</text>`);
+  }
+
+  // 简洁指北针
+  const nx = pad.l + plotW - 22, ny = pad.t + 26;
+  parts.push(`<polygon points="${nx},${ny-14} ${nx-5},${ny+4} ${nx},${ny} ${nx+5},${ny+4}" fill="#1e293b"/>`);
+  parts.push(`<text x="${nx}" y="${ny-18}" text-anchor="middle" font-family="${fontFam}" font-size="11" font-weight="bold" fill="#1e293b">N</text>`);
+
+  svg.innerHTML = parts.join("\n");
+
+  document.getElementById("captionPreview").textContent =
+    `图 1  ${title}。注：该图基于自然资源部标准地图服务网站下载的审图号为 ${gs || "GS(2024)XXXX"} 号的标准地图制作，底图边界无修改。`;
+}
+
+document.getElementById("btnExportSvg").onclick = () => {
+  const svg = document.getElementById("mapSvg");
+  const blob = new Blob([svg.outerHTML], { type: "image/svg+xml;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "academic_map_editable.svg";
+  a.click();
+};
+
+document.getElementById("btnExportPng").onclick = () => {
+  const svg = document.getElementById("mapSvg");
+  const scale = 3.125; // ~300 DPI
+  const W = parseInt(svg.getAttribute("width"), 10);
+  const H = parseInt(svg.getAttribute("height"), 10);
+  const img = new Image();
+  const blob = new Blob([svg.outerHTML], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(H * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = "academic_map_300dpi.png";
+    a.click();
+  };
+  img.src = url;
+};
+
+const dz = document.getElementById("dropzone");
+const fi = document.getElementById("fileInput");
+dz.onclick = () => fi.click();
+fi.onchange = (e) => handleFiles(e.target.files);
+dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("dragover"); };
+dz.ondragleave = () => dz.classList.remove("dragover");
+dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleFiles(e.dataTransfer.files); };
+
+document.getElementById("btnLoadDemo").onclick = loadDemoData;
+document.getElementById("btnClearStations").onclick = () => { state.stations = []; render(); };
+
+["layoutPreset","fontFamily","gridStep","showGrid","outerHaloW","innerHaloW","colorScheme","rMin","rMax","gsInput","titleInput"]
+  .forEach(id => document.getElementById(id).addEventListener("input", render));
+
+renderLayerManager();
+loadDemoData();
+</script>
+</body>
+</html>

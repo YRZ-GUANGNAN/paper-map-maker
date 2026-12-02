@@ -1,0 +1,17 @@
+{
+  "skill_name": "academic-map-cartography",
+  "evals": [
+    {
+      "id": "eval-gs-compliance-cn-journal",
+      "prompt": "我准备投国内地理类核心期刊，在自然资源部标准地图服务网站下载了 GS(2024)0650 的底图，叠加了研究区红框和 20 个气象站点，没有动国界线。帮我核查一下有没有合规风险，并写出标准的中文图注和投稿前自查表。"
+    },
+    {
+      "id": "eval-triptych-script-generation",
+      "prompt": "帮我用 Python 画一张论文通栏「2,1」研究区三联图：左上全国位置图、左下研究区高程 DEM、右边地表温度分布叠加站点气泡，要求国界内外双层晕边不遮挡，并同时导出 PNG、PDF、SVG 和 PPTX。"
+    },
+    {
+      "id": "eval-inner-halo-troubleshooting",
+      "prompt": "我给论文地图加了国界内外两层晕边，但是内层晕边总是被陆地填充和 DEM 栅格挡住不显示，另外导出的 SVG 拖进 Illustrator 没法改字，怎么解决？"
+    }
+  ]
+}
