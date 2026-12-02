@@ -1,4 +1,4 @@
-# academic-map-cartography
+# 论文地图制作（academic-map-cartography）
 
 面向国内中文核心期刊投稿、硕博学位论文（知网收录）与英文 SCI/SSCI 论文的**地图审图号合规审查与研究区「2,1」三联图出版级制图技能（Agent Skill）**。
 
